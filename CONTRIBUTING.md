@@ -158,8 +158,8 @@ tests/install-test.sh
 
 The code lives in three crates:
 
-- `crates/fastlock-core`: everything that reads, checks and decrypts. No
-  interface code.
+- `crates/fastlock-core`: everything that reads, checks, decrypts and
+  encrypts. No interface code.
 - `crates/fastlock-cli`: the `fastlock` program. It parses arguments, asks
   for what is missing, and prints results.
 - `crates/fastlock-tui`: the terminal interface.

@@ -17,11 +17,12 @@ format, point it at this file.
 One topic has one home. Link to it; do not copy it into another file.
 
 Only the first part of fastlock exists as code: `inspect`, `verify` and
-`decrypt`, and a terminal interface for them. Where a file here disagrees
+`decrypt`, a terminal interface for them, and a first part of `encrypt`:
+one file or stream, protected by a passphrase. Where a file here disagrees
 with the code, the code is right: fix the file in the same change.
 
 The code is a Cargo workspace of three crates. `crates/fastlock-core` reads,
-checks and decrypts, and has no interface code. `crates/fastlock-cli` is the
+checks, decrypts and encrypts, and has no interface code. `crates/fastlock-cli` is the
 `fastlock` program. `crates/fastlock-tui` is the terminal interface. The two
 interfaces only call the core. `install.sh` builds and installs the program
 on Linux, and `tests/install-test.sh` tests it. `THIRD-PARTY-LICENSES` is

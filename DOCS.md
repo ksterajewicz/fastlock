@@ -1,8 +1,9 @@
 # fastlock documentation
 
-> **Status, 2026-11-25:** fastlock is at an early stage. Three commands
+> **Status, 2026-12-04:** fastlock is at an early stage. Three commands
 > work: `inspect`, `verify` and `decrypt`, plus a first terminal interface
-> for them. Everything else in this file describes how the program is meant
+> for them. A first part of `encrypt` works too: one file or stream,
+> protected by a passphrase. Everything else in this file describes how the program is meant
 > to work. Nothing has been released and nothing has been audited. Do not
 > rely on fastlock as your only way to open your files.
 
@@ -144,7 +145,8 @@ The commands below were designed on 2026-11-24. Details can still change
 before the first release.
 
 **Working now:** `inspect`, `verify`, `decrypt`, `tui`, `help` and
-`version`. Each has a full entry under
+`version`, and `encrypt` for one file or stream protected by a passphrase.
+Each has a full entry under
 [Commands that work now](#commands-that-work-now). Everything else in the
 tables below is designed and not implemented yet.
 
@@ -240,7 +242,8 @@ Reserved for later: `fastlock message encrypt` and
 
 Opening a file that uses a key needs the `age` program, version 1.3 or
 newer, installed on the computer. fastlock hands the key to it over a pipe.
-A file protected by a passphrase is opened by fastlock itself. This is
+A file protected by a passphrase is opened, and encrypted, by fastlock
+itself. This is
 planned to change: fastlock will open classic age keys and SSH ed25519 keys
 itself, and only post-quantum keys will need the `age` program.
 
@@ -289,6 +292,14 @@ Decrypts the file in memory and checks it. Nothing is written to disk.
 
 A check that has nothing to work on is shown as skipped.
 
+When the decrypted data is not an archive, `verify` also prints its SHA-256
+checksum, after decompression, on a line that starts with `sha256`. It is
+the same checksum that `sha256sum` prints for the original data, so a copy
+can be compared with the original without showing either. In `--json`
+output it is the field `sha256`; for an archive the field is `null`, and
+each file has its own checksum, which `-v` prints. Read
+[N11](#what-fastlock-does-not-protect) before you share a checksum.
+
 `--key` names the key file for a file that opens with a key. When the key
 file is itself protected by a passphrase, fastlock asks for it, or reads it
 from `--passphrase-file`.
@@ -309,6 +320,19 @@ Passphrase for the key backup-key.age:
 OK: backup.tar.zst.age is intact. Nothing was written.
 ```
 
+```
+$ fastlock verify notes.txt.age
+Passphrase for notes.txt.age:
+– checksum file     no .sha256 file next to the file
+✓ decryption        authenticated to the last byte, 49 B
+– compression       not compressed
+– archive           not an archive
+– checksums inside  no checksum list inside
+  sha256            06afb65c229d0be376753d7489c3d640843443457ae1138b7532d87f0ad98eca
+
+OK: notes.txt.age is intact. Nothing was written.
+```
+
 Exit codes: 0 when every check passed, 2 when a key or a passphrase is
 missing, 3 for a wrong key or passphrase, 4 when the file is damaged or a
 checksum does not match, 5 when a file does not exist, 7 when you cancel.
@@ -319,7 +343,8 @@ checksum does not match, 5 when a file does not exist, 7 when you cancel.
 fastlock decrypt <file> [-o <path>] [--key <path>] [--passphrase-file <path>] [--force] [--json]
 ```
 
-Decrypts the file to disk and runs the same checks as `verify`.
+Decrypts the file to disk and runs the same checks as `verify`. It prints
+the `sha256` line too.
 
 - An archive is unpacked into a folder. Other data is written as one file.
 - Without `-o`, the output goes next to the encrypted file, under its name
@@ -337,6 +362,63 @@ $ fastlock decrypt backup.tar.zst.age -o restored --key ~/keys/backup-key.age
 ```
 
 Exit codes: as for `verify`, and 6 when the output already exists.
+
+##### `fastlock encrypt`
+
+```
+fastlock encrypt <file> -p [-o <path>] [--compress zstd|none] [--passphrase-file <path>] [--json]
+fastlock encrypt - -p -o <path> [--compress zstd|none] [--passphrase-file <path>] [--json]
+```
+
+Encrypts one file into an age file protected by a passphrase. This is the
+first part of `encrypt`; the rest of its design is under [Files](#files).
+
+- `-p`, `--passphrase` is required for now. fastlock asks for the new
+  passphrase twice, on the terminal, without showing it. With
+  `--passphrase-file` it reads it once from that file instead. A
+  passphrase is never an argument.
+- `-` as the file reads the data from standard input, so that it can come
+  through a pipe and never lie on the disk unencrypted. Then `-o` is
+  required, and the passphrase is still asked on the terminal, not read
+  from standard input. Standard input that is a terminal is refused: send
+  the data through a pipe.
+- Without `-o`, the result goes next to the file, as `<file>.zst.age`, or
+  `<file>.age` with `--compress none`.
+- `--compress zstd` is the default, with the Zstandard library's default
+  level. `--compress none` writes a plain age file that the `age` program
+  opens directly, with `age -d`.
+- The output is never replaced. When it exists, `encrypt` refuses, and
+  `--force` is not accepted.
+- The result is written into a temporary file next to the output, readable
+  by you only. It is then decrypted again in memory and compared with what
+  was read, and only then moved into place. A failure, or Ctrl+C, leaves
+  nothing behind. The result can be read and written by you only
+  (permissions `0600`).
+- At the end, `encrypt` prints the SHA-256 checksum of the data it read,
+  the same as `sha256sum` prints for it. `verify` prints the same checksum
+  for the encrypted file, so the two can be compared without showing the
+  data. The data itself is never printed, also not in an error message.
+- Not implemented yet, and refused with a message that says so: `--to`,
+  `-a`/`--armor`, `--compress lzma`, folders, several paths, and `-o -`.
+
+```
+$ fastlock encrypt notes.txt -p --compress none
+New passphrase for notes.txt.age:
+Repeat the passphrase:
+✓ encryption        passphrase, not compressed, 49 B read, 231 B written
+✓ check             decrypted again, the data matches
+  sha256            06afb65c229d0be376753d7489c3d640843443457ae1138b7532d87f0ad98eca
+
+OK: written to notes.txt.age
+
+$ produce-the-value | fastlock encrypt - -p --compress none -o value.age
+```
+
+Exit codes: 0 on success, 1 for something that is not implemented yet, 2
+when the command is used wrongly (no `-p`, no `-o` with `-`, two different
+passphrases, no terminal to ask on), 4 when the result does not decrypt to
+the same data, 5 when the file does not exist, 6 when the output already
+exists, 7 when you cancel.
 
 ##### `fastlock tui`
 
@@ -495,6 +577,12 @@ issues, reviews and commits can refer to it. Numbers are never reused.
   files and measure exactly how long each one takes could learn the private
   key. fastlock only decrypts when you ask it to, which makes this hard, but
   RSA keys are weaker here than ed25519 and X25519 keys. Prefer those.
+- **N11. The checksum of the contents.** `encrypt`, `verify` and `decrypt`
+  print the SHA-256 checksum of the data. A checksum does not reveal data
+  that is long and random, such as a generated key. It does reveal data
+  that can be guessed, such as a short password or a known file: anyone
+  with the checksum can try guesses until one matches. Keep the checksum of
+  such data as private as the data.
 
 ### Audit status
 
