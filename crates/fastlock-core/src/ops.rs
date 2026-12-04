@@ -1,4 +1,4 @@
-//! The operations: verify and decrypt.
+//! The read operations: verify and decrypt.
 
 use std::fs::{self, File};
 use std::io::Read;
@@ -126,6 +126,10 @@ pub struct VerifyReport {
     pub entries: Vec<Entry>,
     /// The number of decrypted bytes.
     pub plaintext_size: u64,
+    /// The SHA-256 checksum of the decrypted and decompressed data, as
+    /// lowercase hexadecimal digits, when it is not an archive. `None` for an
+    /// archive: each file in it has its own checksum in `entries`.
+    pub sha256: Option<String>,
 }
 
 /// The result of [`decrypt`].
@@ -148,6 +152,10 @@ pub struct DecryptReport {
     pub skipped: Vec<String>,
     /// The number of decrypted bytes.
     pub plaintext_size: u64,
+    /// The SHA-256 checksum of the decrypted and decompressed data, as
+    /// lowercase hexadecimal digits, when it is not an archive. `None` for an
+    /// archive: each file in it has its own checksum in `entries`.
+    pub sha256: Option<String>,
 }
 
 /// Decrypts a file in memory and checks it. Writes nothing.
@@ -177,6 +185,7 @@ pub fn verify(
         archive: walk.archive,
         entries: walk.entries,
         plaintext_size: walk.plaintext_size,
+        sha256: walk.sha256,
     })
 }
 
@@ -242,6 +251,7 @@ pub fn decrypt(
         entries: walk.entries,
         skipped,
         plaintext_size: walk.plaintext_size,
+        sha256: walk.sha256,
     })
 }
 
@@ -534,6 +544,7 @@ mod tests {
                 .map(|(path, text)| (path.to_string(), text.into_bytes()))
                 .collect(),
             plaintext_size: 2048,
+            sha256: None,
         }
     }
 

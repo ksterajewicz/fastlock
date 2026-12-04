@@ -905,6 +905,7 @@ fn draw_progress(c: &mut Canvas<'_>, g: &Geometry, app: &App) {
         match job.stage {
             None => "starting".to_string(),
             Some(Stage::Checksum) => "checking the checksum file".to_string(),
+            Some(Stage::Encrypt) => "encrypting".to_string(),
             Some(Stage::Decrypt) => match job.total {
                 Some(total) => format!("decrypting · {}", human_size(total)),
                 None => "decrypting".to_string(),

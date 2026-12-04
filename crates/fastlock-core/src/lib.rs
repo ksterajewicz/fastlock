@@ -1,6 +1,6 @@
 //! The core of fastlock.
 //!
-//! This crate reads, checks and decrypts encrypted files. It contains no
+//! This crate reads, checks, decrypts and encrypts files. It contains no
 //! interface code: the command-line program and the terminal interface are
 //! thin layers that call the functions below.
 //!
@@ -9,6 +9,7 @@
 //! - [`inspect`]: describe a file without a key.
 //! - [`verify`]: decrypt in memory, check everything, write nothing.
 //! - [`decrypt`]: decrypt to disk, and unpack an archive.
+//! - [`encrypt`]: compress and encrypt one file or stream with a passphrase.
 //!
 //! How a caller opens a file:
 //!
@@ -21,14 +22,15 @@
 //! 3. Call [`verify`] or [`decrypt`] with a [`Control`].
 //!
 //! fastlock contains no cryptography of its own. Passphrase-protected age
-//! files are decrypted with the `age` crate. Files that open with a key are
-//! decrypted by the official `age` program, which receives the key over a
-//! pipe, never as an argument or an environment variable.
+//! files are encrypted and decrypted with the `age` crate. Files that open
+//! with a key are decrypted by the official `age` program, which receives the
+//! key over a pipe, never as an argument or an environment variable.
 
 #![forbid(unsafe_code)]
 
 mod age_header;
 mod checksums;
+mod encrypt;
 mod engine;
 mod error;
 mod extract;
@@ -41,6 +43,7 @@ mod progress;
 
 pub use age::secrecy::{ExposeSecret, SecretString};
 
+pub use encrypt::{check_encrypt_paths, default_encrypt_output, encrypt, EncryptReport, Source};
 pub use error::{Error, ErrorKind, Result};
 pub use inspect::{inspect, Format, Inspection, Needs, Recipient, RecipientKind};
 pub use key::{Credentials, IdentityFile};

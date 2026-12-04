@@ -150,7 +150,7 @@ fn create_private_dir(path: &Path, recursive: bool) -> std::io::Result<()> {
 
 /// Creates a new file that only its owner can read and write. Fails when the
 /// file exists.
-fn create_private_file(path: &Path) -> std::io::Result<File> {
+pub(crate) fn create_private_file(path: &Path) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

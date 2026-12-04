@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
 use fastlock_core::{
-    default_output, human_size, inspect, CancelToken, Check, CheckStatus, Control, Credentials,
-    Entry, EntryKind, Error, ErrorKind, Format, IdentityFile, Inspection, Needs, Progress,
-    SecretString, Stage,
+    check_encrypt_paths, default_encrypt_output, default_output, human_size, inspect, CancelToken,
+    Check, CheckStatus, Compression, Control, Credentials, EncryptReport, Entry, EntryKind, Error,
+    ErrorKind, ExposeSecret, Format, IdentityFile, Inspection, Needs, Progress, SecretString,
+    Source, Stage,
 };
 
 /// Prints a line to standard output.
@@ -68,6 +69,27 @@ struct Global {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Encrypt a file with a passphrase
+    Encrypt {
+        /// The file to encrypt, or - to read the data from standard input
+        #[arg(required = true, value_name = "PATH")]
+        paths: Vec<PathBuf>,
+        /// Protect the file with a passphrase
+        #[arg(short = 'p', long)]
+        passphrase: bool,
+        /// Where to write the result
+        #[arg(short, long, value_name = "PATH")]
+        output: Option<PathBuf>,
+        /// The compression method
+        #[arg(long, value_enum, default_value_t = CompressArg::Zstd, value_name = "METHOD")]
+        compress: CompressArg,
+        /// Who can open the file (not implemented yet)
+        #[arg(long, value_name = "KEY")]
+        to: Vec<String>,
+        /// Write text instead of binary data (not implemented yet)
+        #[arg(short, long)]
+        armor: bool,
+    },
     /// Show what a file is, without needing a key
     Inspect {
         /// The file to look at
@@ -105,6 +127,14 @@ enum Command {
     Version,
 }
 
+/// The values of `encrypt --compress`.
+#[derive(Clone, Copy, ValueEnum)]
+enum CompressArg {
+    Zstd,
+    Lzma,
+    None,
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.global.json;
@@ -122,6 +152,25 @@ fn run(cli: Cli) -> Result<u8, Error> {
     let out = Output::new(&global);
 
     match cli.command {
+        Command::Encrypt {
+            paths,
+            passphrase,
+            output,
+            compress,
+            to,
+            armor,
+        } => run_encrypt(
+            &global,
+            &out,
+            EncryptArgs {
+                paths,
+                passphrase,
+                output,
+                compress,
+                to,
+                armor,
+            },
+        ),
         Command::Inspect { file } => {
             let inspection = inspect(&file)?;
             if global.json {
@@ -145,6 +194,7 @@ fn run(cli: Cli) -> Result<u8, Error> {
                 print_json(&report)?;
             } else if !global.quiet {
                 out.checks(&report.checks);
+                out.contents_sha256(report.sha256.as_deref());
                 out.entries(&report.entries, global.verbose);
                 if report.ok {
                     out.verdict(
@@ -186,6 +236,7 @@ fn run(cli: Cli) -> Result<u8, Error> {
                 print_json(&report)?;
             } else if !global.quiet {
                 out.checks(&report.checks);
+                out.contents_sha256(report.sha256.as_deref());
                 out.entries(&report.entries, global.verbose);
                 for note in &report.skipped {
                     out.note(&format!("not written: {note}"));
@@ -215,6 +266,107 @@ fn run(cli: Cli) -> Result<u8, Error> {
             Ok(0)
         }
     }
+}
+
+/// The arguments of `encrypt`.
+struct EncryptArgs {
+    paths: Vec<PathBuf>,
+    passphrase: bool,
+    output: Option<PathBuf>,
+    compress: CompressArg,
+    to: Vec<String>,
+    armor: bool,
+}
+
+/// Runs `encrypt`. Only one file or stream, protected by a passphrase, is
+/// implemented; every other form says so.
+fn run_encrypt(global: &Global, out: &Output, args: EncryptArgs) -> Result<u8, Error> {
+    let not_yet = |what: &str| {
+        Error::new(
+            ErrorKind::Unsupported,
+            format!("{what} is not implemented yet. Only -p, --passphrase works now."),
+        )
+    };
+    if !args.to.is_empty() {
+        return Err(not_yet("--to"));
+    }
+    if args.armor {
+        return Err(not_yet("-a, --armor"));
+    }
+    let compression = match args.compress {
+        CompressArg::Zstd => Compression::Zstd,
+        CompressArg::None => Compression::None,
+        CompressArg::Lzma => {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                "--compress lzma is not implemented yet. Use zstd or none.",
+            ))
+        }
+    };
+    let [path] = args.paths.as_slice() else {
+        return Err(Error::new(
+            ErrorKind::Unsupported,
+            "encrypting several paths into one file is not implemented yet. Give one file.",
+        ));
+    };
+    if !args.passphrase {
+        return Err(Error::new(
+            ErrorKind::Usage,
+            "say who can open the file. Add -p to protect it with a passphrase.",
+        ));
+    }
+
+    let from_stdin = path.as_os_str() == "-";
+    let output = match args.output {
+        Some(output) => output,
+        None if from_stdin => {
+            return Err(Error::new(
+                ErrorKind::Usage,
+                "-o <path> is needed when the data comes from standard input",
+            ))
+        }
+        None => default_encrypt_output(path, compression),
+    };
+    if output.as_os_str() == "-" {
+        return Err(Error::new(
+            ErrorKind::Unsupported,
+            "writing to standard output is not implemented yet. Give a file with -o.",
+        ));
+    }
+    if from_stdin && io::stdin().is_terminal() {
+        return Err(Error::new(
+            ErrorKind::Usage,
+            "- reads the data from standard input, but standard input is a terminal. \
+             Send the data through a pipe: <command> | fastlock encrypt - -p -o <path>",
+        ));
+    }
+    check_encrypt_paths((!from_stdin).then_some(path.as_path()), &output)?;
+
+    let secret = new_passphrase(global, &output)?;
+    let cancel = cancel_on_interrupt();
+    let progress = TermProgress::new(global);
+    let control = Control::new(&progress, &cancel);
+    let report = if from_stdin {
+        let mut stdin = io::stdin().lock();
+        fastlock_core::encrypt(
+            Source::Stream(&mut stdin),
+            &secret,
+            &output,
+            compression,
+            control,
+        )
+    } else {
+        fastlock_core::encrypt(Source::File(path), &secret, &output, compression, control)
+    };
+    progress.clear();
+    let report = report?;
+
+    if global.json {
+        print_json(&report)?;
+    } else if !global.quiet {
+        out.encrypted(&report);
+    }
+    Ok(0)
 }
 
 /// With `--quiet` nothing is printed on success. A failed check is an error,
@@ -313,6 +465,48 @@ fn passphrase(global: &Global, prompt: &str) -> Result<SecretString, Error> {
         return Err(Error::new(ErrorKind::Usage, "the passphrase is empty"));
     }
     Ok(SecretString::from(std::mem::take(&mut text)))
+}
+
+/// Gets the passphrase for a new file: from `--passphrase-file`, or asked
+/// twice on the terminal.
+fn new_passphrase(global: &Global, output: &Path) -> Result<SecretString, Error> {
+    if global.passphrase_file.is_some() || global.no_input {
+        return passphrase(global, "");
+    }
+    ask_new_passphrase(&name_of(output), &mut prompt_on_terminal)
+}
+
+/// Asks on the terminal, without showing what is typed. Reads the terminal
+/// itself, not standard input, so data can come through a pipe meanwhile.
+fn prompt_on_terminal(prompt: &str) -> io::Result<String> {
+    rpassword::prompt_password(prompt)
+}
+
+/// Asks for a new passphrase twice and accepts it only when both answers are
+/// the same and not empty.
+fn ask_new_passphrase(
+    name: &str,
+    ask: &mut dyn FnMut(&str) -> io::Result<String>,
+) -> Result<SecretString, Error> {
+    let cannot_ask = |e: io::Error| {
+        Error::new(
+            ErrorKind::Usage,
+            format!("cannot ask for a passphrase here ({e}). Use --passphrase-file <path>."),
+        )
+    };
+    let first =
+        SecretString::from(ask(&format!("New passphrase for {name}: ")).map_err(cannot_ask)?);
+    if first.expose_secret().is_empty() {
+        return Err(Error::new(ErrorKind::Usage, "the passphrase is empty"));
+    }
+    let second = SecretString::from(ask("Repeat the passphrase: ").map_err(cannot_ask)?);
+    if first.expose_secret() != second.expose_secret() {
+        return Err(Error::new(
+            ErrorKind::Usage,
+            "the two passphrases are not the same. Nothing was written.",
+        ));
+    }
+    Ok(first)
 }
 
 /// Returns a token that is cancelled when the person presses Ctrl+C, so that
@@ -420,6 +614,30 @@ impl Output {
         }
     }
 
+    /// Prints the checksum of the decrypted data when it is not an archive.
+    fn contents_sha256(&self, sha256: Option<&str>) {
+        if let Some(sha256) = sha256 {
+            say!("  {:<17} {sha256}", "sha256");
+        }
+    }
+
+    fn encrypted(&self, report: &EncryptReport) {
+        let mark = self.paint("32", "✓");
+        let compression = match report.compression {
+            Compression::Zstd => "Zstandard",
+            Compression::None => "not compressed",
+        };
+        say!(
+            "{mark} {:<17} passphrase, {compression}, {} read, {} written",
+            "encryption",
+            human_size(report.plaintext_size),
+            human_size(report.encrypted_size)
+        );
+        say!("{mark} {:<17} decrypted again, the data matches", "check");
+        say!("  {:<17} {}", "sha256", report.sha256);
+        self.verdict(true, &format!("written to {}", report.output.display()));
+    }
+
     fn entries(&self, entries: &[Entry], with_checksums: bool) {
         if entries.is_empty() {
             return;
@@ -499,6 +717,7 @@ impl TermProgress {
             1 => "checking the checksum file",
             2 => "decrypting",
             3 => "finishing",
+            4 => "encrypting",
             _ => "working",
         }
     }
@@ -519,6 +738,7 @@ impl Progress for TermProgress {
             Stage::Checksum => 1,
             Stage::Decrypt => 2,
             Stage::Finish => 3,
+            Stage::Encrypt => 4,
         };
         self.stage.store(number, Ordering::Relaxed);
         self.shown.store(u64::MAX, Ordering::Relaxed);
@@ -546,5 +766,43 @@ impl Progress for TermProgress {
             }
         }
         let _ = err.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answers(list: &[&str]) -> impl FnMut(&str) -> io::Result<String> {
+        let mut list: Vec<String> = list.iter().rev().map(|s| s.to_string()).collect();
+        move |_prompt| list.pop().ok_or_else(|| io::Error::other("no terminal"))
+    }
+
+    #[test]
+    fn a_new_passphrase_is_asked_twice() {
+        let secret = ask_new_passphrase("x.age", &mut answers(&["invented", "invented"]))
+            .expect("the same twice");
+        assert_eq!(secret.expose_secret(), "invented");
+    }
+
+    #[test]
+    fn two_different_answers_are_refused() {
+        let err = ask_new_passphrase("x.age", &mut answers(&["invented", "other"]))
+            .expect_err("different");
+        assert_eq!(err.kind(), ErrorKind::Usage);
+        assert!(!err.message().contains("invented"));
+        assert!(!err.message().contains("other"));
+    }
+
+    #[test]
+    fn an_empty_passphrase_is_refused() {
+        let err = ask_new_passphrase("x.age", &mut answers(&["", ""])).expect_err("empty");
+        assert_eq!(err.kind(), ErrorKind::Usage);
+    }
+
+    #[test]
+    fn no_terminal_names_the_way_out() {
+        let err = ask_new_passphrase("x.age", &mut answers(&[])).expect_err("no terminal");
+        assert!(err.message().contains("--passphrase-file"));
     }
 }

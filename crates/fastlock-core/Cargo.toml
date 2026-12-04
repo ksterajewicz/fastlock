@@ -1,6 +1,6 @@
 [package]
 name = "fastlock-core"
-description = "The core of fastlock: reading, checking and decrypting encrypted files. No interface code."
+description = "The core of fastlock: reading, checking, decrypting and encrypting files. No interface code."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

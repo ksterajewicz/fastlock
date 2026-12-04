@@ -73,6 +73,9 @@ pub(crate) struct Walk {
     pub lists: Vec<(String, Vec<u8>)>,
     /// The number of decrypted bytes.
     pub plaintext_size: u64,
+    /// The SHA-256 checksum of data that is not an archive, after
+    /// decompression. `None` for an archive.
+    pub sha256: Option<String>,
 }
 
 /// The decrypted stream of one file, and the process behind it if there is
@@ -277,13 +280,15 @@ fn walk_layers(
         entries: Vec::new(),
         lists: Vec::new(),
         plaintext_size: 0,
+        sha256: None,
     };
 
     if archive {
         walk_archive(&mut data, sink, &mut walk)?;
     } else {
         let mut out = sink.start_single().map_err(WalkError::Sink)?;
-        copy(&mut data, out.as_mut(), None)?;
+        let (sha256, _) = copy(&mut data, out.as_mut(), None)?;
+        walk.sha256 = Some(sha256);
         if let Some(file) = out {
             file.sync_all()
                 .map_err(|e| WalkError::Sink(write_error(e)))?;
@@ -451,6 +456,7 @@ mod tests {
             Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         );
         assert_eq!(walk.entries[1].path, "sub/b.txt");
+        assert_eq!(walk.sha256, None);
     }
 
     #[test]
@@ -483,6 +489,11 @@ mod tests {
             .expect("walk works");
         assert!(!walk.archive);
         assert!(walk.entries.is_empty());
+        // sha256 of "just some bytes"
+        assert_eq!(
+            walk.sha256.as_deref(),
+            Some("05f7cbf16abc940d08dbca68ba225837f8f2cc3839727e16141c6710cabdccd2")
+        );
     }
 
     #[test]

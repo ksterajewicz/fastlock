@@ -9,6 +9,8 @@ pub enum Stage {
     /// Hashing the encrypted file to compare it with the checksum file next
     /// to it.
     Checksum,
+    /// Reading, compressing and encrypting the data.
+    Encrypt,
     /// Decrypting, decompressing and reading the contents.
     Decrypt,
     /// Finishing: final checks, and moving the output into place.
