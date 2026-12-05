@@ -26,6 +26,14 @@ const BUFFER: usize = 64 * 1024;
 /// How often progress is reported, in bytes.
 const REPORT_EVERY: u64 = 256 * 1024;
 
+/// The scrypt work factor of a new file, as a power of two: `N = 2^18`. It
+/// is the default of the official `age` program. The `age` crate would
+/// otherwise pick the factor that takes about one second on the computer at
+/// hand, which on a slow computer is far lower and makes the passphrase
+/// cheaper to guess. A fixed value also stays within the limit of 22 that
+/// fastlock and the `age` program accept when they decrypt.
+const WORK_FACTOR: u8 = 18;
+
 /// Where the data to encrypt comes from.
 pub enum Source<'a> {
     /// A file on disk.
@@ -75,12 +83,35 @@ pub fn default_encrypt_output(path: &Path, compression: Compression) -> PathBuf 
 /// - With [`Compression::None`] the result is a plain age file that the
 ///   official `age` program opens directly.
 ///
+/// The passphrase is stretched with scrypt at work factor 18, the default of
+/// the official `age` program, on every computer.
+///
 /// Nothing from the data appears in an error message.
 pub fn encrypt(
     source: Source<'_>,
     passphrase: &SecretString,
     output: &Path,
     compression: Compression,
+    control: Control<'_>,
+) -> Result<EncryptReport> {
+    encrypt_with_work_factor(
+        source,
+        passphrase,
+        output,
+        compression,
+        WORK_FACTOR,
+        control,
+    )
+}
+
+/// [`encrypt`] with a given scrypt work factor. Only the tests of this module
+/// pass a lower one, to stay fast.
+fn encrypt_with_work_factor(
+    source: Source<'_>,
+    passphrase: &SecretString,
+    output: &Path,
+    compression: Compression,
+    work_factor: u8,
     control: Control<'_>,
 ) -> Result<EncryptReport> {
     refuse_existing(output)?;
@@ -102,7 +133,11 @@ pub fn encrypt(
         .file
         .take()
         .ok_or_else(|| Error::new(ErrorKind::Other, "the temporary file was already used"))?;
-    let encryptor = age::Encryptor::with_user_passphrase(passphrase.clone());
+    let mut recipient = age::scrypt::Recipient::new(passphrase.clone());
+    recipient.set_work_factor(work_factor);
+    let encryptor =
+        age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient))
+            .map_err(|e| Error::new(ErrorKind::Other, format!("cannot encrypt: {e}")))?;
     let sealed = encryptor.wrap_output(file).map_err(write_error)?;
 
     let (file, sha256, plaintext_size) = match compression {
@@ -366,6 +401,43 @@ mod tests {
     use super::*;
     use crate::progress::{CancelToken, NoProgress};
 
+    /// A low work factor that keeps these tests fast. The end-to-end tests of
+    /// the `fastlock` program check the real one.
+    const TEST_WORK_FACTOR: u8 = 10;
+
+    /// [`super::encrypt`] with [`TEST_WORK_FACTOR`].
+    fn encrypt(
+        source: Source<'_>,
+        passphrase: &SecretString,
+        output: &Path,
+        compression: Compression,
+        control: Control<'_>,
+    ) -> Result<EncryptReport> {
+        encrypt_with_work_factor(
+            source,
+            passphrase,
+            output,
+            compression,
+            TEST_WORK_FACTOR,
+            control,
+        )
+    }
+
+    /// Reads the work factor from the `-> scrypt <salt> N` line of a header.
+    fn work_factor_of(path: &Path) -> u8 {
+        let data = fs::read(path).expect("read");
+        let text = String::from_utf8_lossy(&data);
+        let line = text
+            .lines()
+            .find(|line| line.starts_with("-> scrypt "))
+            .expect("scrypt line");
+        line.rsplit(' ')
+            .next()
+            .expect("field")
+            .parse()
+            .expect("number")
+    }
+
     fn passphrase() -> SecretString {
         SecretString::from("invented test passphrase".to_string())
     }
@@ -430,6 +502,7 @@ mod tests {
         );
         assert_eq!(decrypt_all(&output, Compression::Zstd), b"abc");
         assert_eq!(names_in(dir.path()), vec!["abc.zst.age"]);
+        assert_eq!(work_factor_of(&output), TEST_WORK_FACTOR);
     }
 
     #[cfg(unix)]

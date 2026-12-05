@@ -377,6 +377,10 @@ first part of `encrypt`; the rest of its design is under [Files](#files).
   passphrase twice, on the terminal, without showing it. With
   `--passphrase-file` it reads it once from that file instead. A
   passphrase is never an argument.
+- The passphrase is stretched with scrypt at work factor 18
+  (`N = 2^18`), the default of the `age` program, on every computer, so
+  `encrypt` takes from about a second on a fast computer to tens of seconds
+  on a slow one, as the work is done twice: to encrypt and to check.
 - `-` as the file reads the data from standard input, so that it can come
   through a pipe and never lie on the disk unencrypted. Then `-o` is
   required, and the passphrase is still asked on the terminal, not read

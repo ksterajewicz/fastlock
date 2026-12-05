@@ -91,6 +91,68 @@ fn age_decrypt(file: &Path) -> Option<Vec<u8>> {
     Some(output.stdout)
 }
 
+/// Reads the scrypt work factor `N` from the `-> scrypt <salt> N` line in the
+/// header of an age file.
+fn scrypt_work_factor(file: &Path) -> u8 {
+    let data = fs::read(file).expect("read the encrypted file");
+    let text = String::from_utf8_lossy(&data);
+    let line = text
+        .lines()
+        .take_while(|line| !line.starts_with("---"))
+        .find(|line| line.starts_with("-> scrypt "))
+        .expect("an scrypt line in the header");
+    let fields: Vec<&str> = line.split(' ').collect();
+    assert_eq!(fields.len(), 4, "{line}");
+    fields[3].parse().expect("a number")
+}
+
+#[test]
+fn uses_the_work_factor_of_age_and_reads_it_back() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let encrypted = dir.path().join("value.age");
+
+    let mut command = fastlock();
+    command
+        .args([
+            "encrypt",
+            "-",
+            "-p",
+            "--compress",
+            "none",
+            "--passphrase-file",
+        ])
+        .arg(passphrase_file(dir.path()))
+        .arg("-o")
+        .arg(&encrypted);
+    let output = run_with_input(command, DATA);
+    assert_eq!(code(&output), 0, "{output:?}");
+    assert_nothing_secret(&output);
+
+    // 18 is what the official `age` program uses by default. Without a
+    // fixed value, the `age` crate would pick one by the speed of the
+    // computer, which can be much lower on a slow one.
+    assert_eq!(scrypt_work_factor(&encrypted), 18);
+
+    let decrypted = dir.path().join("value.txt");
+    let output = fastlock()
+        .arg("decrypt")
+        .arg(&encrypted)
+        .arg("-o")
+        .arg(&decrypted)
+        .arg("--passphrase-file")
+        .arg(passphrase_file(dir.path()))
+        .output()
+        .expect("run decrypt");
+    assert_eq!(code(&output), 0, "{output:?}");
+    assert_nothing_secret(&output);
+    assert_eq!(fs::read(&decrypted).expect("read"), DATA);
+
+    match age_decrypt(&encrypted) {
+        Some(plain) => assert_eq!(plain, DATA),
+        None => eprintln!("skipped: age or age-plugin-batchpass is not installed"),
+    }
+}
+
 #[test]
 fn encrypts_a_file_that_age_opens_and_verify_sums() {
     let dir = tempfile::tempdir().expect("temp dir");
