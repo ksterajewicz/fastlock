@@ -10,6 +10,7 @@
 //! - [`verify`]: decrypt in memory, check everything, write nothing.
 //! - [`decrypt`]: decrypt to disk, and unpack an archive.
 //! - [`encrypt`]: compress and encrypt one file or stream with a passphrase.
+//! - [`generate_passphrase`]: draw random words and report their entropy.
 //!
 //! How a caller opens a file:
 //!
@@ -38,6 +39,7 @@ mod inspect;
 mod key;
 mod native;
 mod ops;
+mod passphrase;
 mod pipeline;
 mod progress;
 
@@ -51,4 +53,5 @@ pub use ops::{
     decrypt, default_output, human_size, verify, Check, CheckId, CheckStatus, Compression,
     DecryptReport, Entry, EntryKind, VerifyReport,
 };
+pub use passphrase::{generate_passphrase, GeneratedPassphrase, MAX_PASSPHRASE_WORDS};
 pub use progress::{CancelToken, Control, NoProgress, Progress, Stage};

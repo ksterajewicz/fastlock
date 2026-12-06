@@ -21,6 +21,7 @@ age = { version = "0.12", features = ["armor"] }
 clap = { version = "4", features = ["derive"] }
 crossterm = "0.29"
 ctrlc = "3"
+getrandom = "0.4"
 ratatui = "0.30"
 rpassword = "7"
 serde = { version = "1", features = ["derive"] }
