@@ -1,11 +1,10 @@
 # fastlock documentation
 
-> **Status, 2026-12-04:** fastlock is at an early stage. Three commands
-> work: `inspect`, `verify` and `decrypt`, plus a first terminal interface
-> for them. A first part of `encrypt` works too: one file or stream,
-> protected by a passphrase. Everything else in this file describes how the program is meant
-> to work. Nothing has been released and nothing has been audited. Do not
-> rely on fastlock as your only way to open your files.
+> **Status, 2026-12-06.** fastlock is at an early stage. The working commands
+> include `inspect`, `verify`, `decrypt`, `passphrase` and a first terminal
+> interface. `encrypt` supports one file or stream protected by a passphrase.
+> The rest describes planned behavior. Nothing has been released or audited.
+> Keep another way to open your files.
 
 This file is the documentation of fastlock: what the program does, how its
 interfaces behave, and what it does and does not protect.
@@ -86,6 +85,16 @@ open the file.
 | An SSH key | The holder of that SSH key | Useful when someone already has an SSH key. No post-quantum protection. Prefer ed25519 keys to RSA keys; see [N10](#what-fastlock-does-not-protect). |
 | A PGP key | The holder of that PGP key | For people who use PGP tools. |
 
+### Generated passphrases
+
+A generated passphrase is a sequence of independently drawn words. Each
+word has the same chance on each draw, and the same word can appear more
+than once. With `N` words in the list and `k` draws, the entropy is
+`k × log₂(N)` bits. A fixed separator contributes no entropy. The
+wordlist contains 7,776 Polish words in lowercase ASCII. No entry is a
+prefix of another, so the sequence remains unambiguous with an empty
+separator.
+
 ### Compression
 
 fastlock can pack, compress and encrypt in a single operation. Compression
@@ -144,8 +153,9 @@ device as your passwords.
 The commands below were designed on 2026-11-24. Details can still change
 before the first release.
 
-**Working now:** `inspect`, `verify`, `decrypt`, `tui`, `help` and
-`version`, and `encrypt` for one file or stream protected by a passphrase.
+**Working now.** `inspect`, `verify`, `decrypt`, `passphrase`, `tui`,
+`help`, `version` and `encrypt` for one file or stream protected by a
+passphrase.
 Each has a full entry under
 [Commands that work now](#commands-that-work-now). Everything else in the
 tables below is designed and not implemented yet.
@@ -230,6 +240,7 @@ the session runs in the background instead.
 
 | Command | What it does |
 |---|---|
+| `fastlock passphrase` | Generates a random passphrase and displays its entropy. |
 | `fastlock tui` | Opens the terminal interface. |
 | `fastlock help [<command>]` | Shows help. `-h` and `--help` work on every command. |
 | `fastlock version` | Prints the version. |
@@ -424,6 +435,37 @@ passphrases, no terminal to ask on), 4 when the result does not decrypt to
 the same data, 5 when the file does not exist, 6 when the output already
 exists, 7 when you cancel.
 
+##### `fastlock passphrase`
+
+```text
+fastlock passphrase [--words <N>] [--separator <S>] [--json]
+```
+
+Draws six words by default from the built-in Polish wordlist using the
+operating system's cryptographic random generator. Six words give about
+77.5 bits of entropy. See [Generated passphrases](#generated-passphrases).
+
+| Option | Behavior |
+|---|---|
+| `--words <N>` | Draw 1 to 64 words. The default is 6. Fewer than 5 words trigger a warning. |
+| `--separator <S>` | Join words with this text. The default is a hyphen, which is easy to see and type. Use `--separator=' '` for a space or `--separator=` for an empty separator. The separator must fit on one line and contain no control characters. |
+| `--json` | Write one JSON object with `passphrase` and `entropy_bits`. Short phrases also include a `warning` string. |
+
+In text mode the passphrase occupies one line on standard output. The
+entropy and any warning go to standard error. `--quiet` suppresses the
+text output. JSON output takes precedence over `--quiet`. Treat either
+form of standard output as a secret.
+
+```sh
+fastlock passphrase
+fastlock passphrase --words 7 --separator=' '
+fastlock passphrase --json
+```
+
+The command exits with 0 on success, 1 if it cannot obtain random bytes or
+write the result, and 2 for invalid options. Diagnostics go to standard
+error in both modes. A failed random draw produces no standard output.
+
 ##### `fastlock tui`
 
 ```
@@ -544,6 +586,10 @@ issues, reviews and commits can refer to it. Numbers are never reused.
   arguments, environment variables, logs or error messages.
 - **G4.** fastlock sends nothing over the network.
 - **G5.** A key is never stored only in a form that fastlock alone can read.
+- **G6.** The passphrase generator uses the operating system's
+  cryptographic random generator for every draw, with equal probability
+  for every word. It stops if the operating system cannot provide random
+  bytes.
 
 ### What fastlock does not protect
 
@@ -587,6 +633,10 @@ issues, reviews and commits can refer to it. Numbers are never reused.
   that can be guessed, such as a short password or a known file: anyone
   with the checksum can try guesses until one matches. Keep the checksum of
   such data as private as the data.
+- **N12. A generated passphrase displayed or captured.** The passphrase
+  is visible on the command's standard output, including in JSON.
+  Terminal scrollback, screen sharing and tools that record command
+  output can expose it.
 
 ### Audit status
 

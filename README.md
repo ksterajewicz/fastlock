@@ -73,14 +73,15 @@ Windows and macOS are not supported yet.
 
 ## Commands
 
-Working now: `inspect`, `verify`, `decrypt`, `tui`, `help` and `version`,
-and `encrypt` for one file or stream protected by a passphrase. The rest is
-designed and not implemented yet. Details are in
+The working commands include `inspect`, `verify`, `decrypt`, `passphrase`,
+`tui`, `help`, `version` and `encrypt` for one file or stream protected
+by a passphrase. Details are in
 [DOCS.md](DOCS.md#commands).
 
 | Command | What it does |
 |---|---|
 | `fastlock encrypt` | Encrypt a file, or pack, compress and encrypt a folder. Working now: one file or stream, with a passphrase |
+| `fastlock passphrase` | Generate a random word-based passphrase and display its entropy |
 | `fastlock decrypt` | Decrypt a file to disk and unpack it |
 | `fastlock inspect` | Show what a file is, without needing a key |
 | `fastlock verify` | Check a file in memory, writing nothing |

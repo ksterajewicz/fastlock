@@ -12,10 +12,10 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
 use fastlock_core::{
-    check_encrypt_paths, default_encrypt_output, default_output, human_size, inspect, CancelToken,
-    Check, CheckStatus, Compression, Control, Credentials, EncryptReport, Entry, EntryKind, Error,
-    ErrorKind, ExposeSecret, Format, IdentityFile, Inspection, Needs, Progress, SecretString,
-    Source, Stage,
+    check_encrypt_paths, default_encrypt_output, default_output, generate_passphrase, human_size,
+    inspect, CancelToken, Check, CheckStatus, Compression, Control, Credentials, EncryptReport,
+    Entry, EntryKind, Error, ErrorKind, ExposeSecret, Format, IdentityFile, Inspection, Needs,
+    Progress, SecretString, Source, Stage,
 };
 
 /// Prints a line to standard output.
@@ -30,6 +30,8 @@ macro_rules! say {
 
 /// Exit code for a run that finished but found a failed check.
 const EXIT_DAMAGED: u8 = 4;
+
+const RECOMMENDED_PASSPHRASE_WORDS: u16 = 5;
 
 #[derive(Parser)]
 #[command(
@@ -90,6 +92,15 @@ enum Command {
         #[arg(short, long)]
         armor: bool,
     },
+    /// Generate a random passphrase and report its strength
+    Passphrase {
+        /// How many words to draw
+        #[arg(long, default_value_t = 6, value_name = "N")]
+        words: u16,
+        /// Text between words (use --separator= for no separator)
+        #[arg(long, default_value = "-", value_name = "S")]
+        separator: String,
+    },
     /// Show what a file is, without needing a key
     Inspect {
         /// The file to look at
@@ -137,7 +148,8 @@ enum CompressArg {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let json = cli.global.json;
+    // A passphrase command's stdout is reserved for its successful result.
+    let json = cli.global.json && !matches!(cli.command, Command::Passphrase { .. });
     match run(cli) {
         Ok(code) => ExitCode::from(code),
         Err(err) => {
@@ -171,6 +183,7 @@ fn run(cli: Cli) -> Result<u8, Error> {
                 armor,
             },
         ),
+        Command::Passphrase { words, separator } => run_passphrase(&global, words, &separator),
         Command::Inspect { file } => {
             let inspection = inspect(&file)?;
             if global.json {
@@ -266,6 +279,40 @@ fn run(cli: Cli) -> Result<u8, Error> {
             Ok(0)
         }
     }
+}
+
+fn run_passphrase(global: &Global, words: u16, separator: &str) -> Result<u8, Error> {
+    let generated = generate_passphrase(words, separator)?;
+    let result = PassphraseOutput {
+        passphrase: generated.secret.expose_secret(),
+        entropy_bits: generated.entropy_bits,
+        warning: (words < RECOMMENDED_PASSPHRASE_WORDS)
+            .then_some("Use at least five words to protect encrypted files."),
+    };
+    let output_error = || Error::new(ErrorKind::Other, "cannot write the generated passphrase");
+    if global.json {
+        let mut stdout = io::stdout().lock();
+        serde_json::to_writer_pretty(&mut stdout, &result).map_err(|_| output_error())?;
+        writeln!(stdout).map_err(|_| output_error())?;
+        stdout.flush().map_err(|_| output_error())?;
+    } else if !global.quiet {
+        let mut stdout = io::stdout().lock();
+        writeln!(stdout, "{}", result.passphrase).map_err(|_| output_error())?;
+        stdout.flush().map_err(|_| output_error())?;
+        eprintln!("≈ {:.1} bits", result.entropy_bits);
+        if let Some(warning) = result.warning {
+            eprintln!("fastlock: warning: {warning}");
+        }
+    }
+    Ok(0)
+}
+
+#[derive(Serialize)]
+struct PassphraseOutput<'a> {
+    passphrase: &'a str,
+    entropy_bits: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warning: Option<&'static str>,
 }
 
 /// The arguments of `encrypt`.
