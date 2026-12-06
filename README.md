@@ -105,6 +105,10 @@ by a passphrase. Details are in
 | `fastlock version` | Print the version |
 | `fastlock completions` | Print shell completions |
 
+To encrypt with a generated passphrase, run `fastlock passphrase`, then
+`fastlock encrypt notes.txt -p`. Enter the generated passphrase at both
+prompts. Use the same passphrase when `fastlock verify` asks for it.
+
 ## Documentation
 
 See [DOCS.md](DOCS.md).

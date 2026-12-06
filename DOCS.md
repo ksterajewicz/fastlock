@@ -388,6 +388,10 @@ first part of `encrypt`; the rest of its design is under [Files](#files).
   passphrase twice, on the terminal, without showing it. With
   `--passphrase-file` it reads it once from that file instead. A
   passphrase is never an argument.
+- To use a generated passphrase, run
+  [`fastlock passphrase`](#fastlock-passphrase) and enter its first output
+  line at both prompts. The same phrase opens the resulting file when
+  `verify` or `decrypt` prompts for it.
 - The passphrase is stretched with scrypt at work factor 18
   (`N = 2^18`), the default of the `age` program, on every computer, so
   `encrypt` takes from about a second on a fast computer to tens of seconds
@@ -461,6 +465,19 @@ fastlock passphrase
 fastlock passphrase --words 7 --separator=' '
 fastlock passphrase --json
 ```
+
+To protect a file with the generated passphrase, enter it when prompted by
+`encrypt`, then use it again when `verify` asks for it.
+
+```sh
+fastlock passphrase
+fastlock encrypt notes.txt -p
+fastlock verify notes.txt.zst.age
+```
+
+For automation, `--passphrase-file` accepts the single line from text-mode
+standard output. Keep that file private. The JSON output is for programs
+that extract the `passphrase` field themselves.
 
 The command exits with 0 on success, 1 if it cannot obtain random bytes or
 write the result, and 2 for invalid options. Diagnostics go to standard
