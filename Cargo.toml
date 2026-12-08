@@ -18,15 +18,27 @@ fastlock-core = { path = "crates/fastlock-core" }
 fastlock-tui = { path = "crates/fastlock-tui" }
 
 age = { version = "0.12", features = ["armor"] }
+# BLAKE3 for file checksums. With the default features, the x86_64 build
+# assembles BLAKE3's own SIMD code with the C compiler that zstd already
+# needs; without one, it falls back to Rust code. No system library is used.
+blake3 = "1.8"
+# BLAKE2b and BLAKE2s for file checksums, as printed by `b2sum`.
+blake2 = "0.11"
 clap = { version = "4", features = ["derive"] }
 crossterm = "0.29"
 ctrlc = "3"
 getrandom = "0.4"
+# MD5 and SHA-1 are broken for security. They are here only to compare a
+# file with an old checksum that someone published in that form.
+md-5 = "0.11"
 ratatui = "0.30"
 rpassword = "7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha1 = "0.11"
 sha2 = "0.11"
+# SHA-3 for file checksums.
+sha3 = "0.12"
 tar = { version = "0.4", default-features = false }
 tempfile = "3"
 zeroize = "1"

@@ -29,6 +29,15 @@
 
 #![forbid(unsafe_code)]
 
+// Hash crates for the planned file checksum feature, which does not exist
+// yet. They are in the manifest already so that the feature can be built
+// without network access. Remove these lines when its code uses them.
+use blake2 as _;
+use blake3 as _;
+use md5 as _;
+use sha1 as _;
+use sha3 as _;
+
 mod age_header;
 mod checksums;
 mod encrypt;
