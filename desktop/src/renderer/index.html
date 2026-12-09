@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fastlock</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">fastlock</div>
+    <nav>
+      <button class="nav-item active" data-screen="inspect">Inspect</button>
+      <button class="nav-item" data-screen="passphrase">Passphrase</button>
+      <div class="nav-group">Coming next</div>
+      <button class="nav-item" disabled>Encrypt</button>
+      <button class="nav-item" disabled>Decrypt</button>
+      <button class="nav-item" disabled>Verify</button>
+      <button class="nav-item" disabled>Keys</button>
+    </nav>
+  </aside>
+
+  <main>
+    <section id="screen-inspect" class="screen column">
+      <h1>Inspect a file</h1>
+      <p class="lead">See what a file is and who can open it. No key is needed, and nothing is changed.</p>
+
+      <div id="drop" class="card drop" tabindex="0">
+        <p><strong>Drop a file here</strong></p>
+        <p class="muted">or</p>
+        <button id="pick" class="primary">Choose a file</button>
+      </div>
+
+      <div id="inspect-result" class="card" hidden>
+        <h2 id="inspect-name"></h2>
+        <dl id="inspect-list"></dl>
+      </div>
+      <p id="inspect-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section id="screen-passphrase" class="screen column" hidden>
+      <h1>Generate a passphrase</h1>
+      <p class="lead">Random words from the operating system's secure random generator.</p>
+
+      <div class="card">
+        <div class="row">
+          <label>Words <input id="words" type="number" min="1" max="64" value="6"></label>
+          <label>Separator <input id="separator" type="text" maxlength="16" value="-"></label>
+          <button id="generate" class="primary">Generate</button>
+        </div>
+      </div>
+
+      <div id="passphrase-result" class="card" hidden>
+        <p class="secret" id="passphrase-text"></p>
+        <p class="muted" id="passphrase-entropy"></p>
+        <p class="warn" id="passphrase-warning" hidden></p>
+        <div class="row">
+          <button id="copy">Copy</button>
+          <button id="clear">Clear</button>
+        </div>
+      </div>
+      <p id="passphrase-error" class="error" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
