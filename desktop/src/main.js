@@ -56,6 +56,7 @@ app.whenReady().then(() => {
     return result.canceled ? null : result.filePaths[0];
   });
   handle('fastlock:inspect', (file) => fastlock.inspect(file));
+  handle('fastlock:verify', (request) => fastlock.verify(request));
   handle('fastlock:passphrase', (options) => fastlock.generatePassphrase(options));
 
   createWindow();

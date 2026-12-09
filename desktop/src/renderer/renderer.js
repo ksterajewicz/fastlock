@@ -133,3 +133,107 @@ $('generate').addEventListener('click', async () => {
 
 $('copy').addEventListener('click', () => navigator.clipboard.writeText(shownPassphrase));
 $('clear').addEventListener('click', clearPassphrase);
+
+// ----- Verify ---------------------------------------------------------------
+
+const verifyState = { file: null, keyFile: null, plan: { canRun: false, hint: '' } };
+
+function baseName(filePath) {
+  return filePath.split(/[\\/]/).pop();
+}
+
+function updateVerifyForm() {
+  $('verify-file').textContent = verifyState.file ? baseName(verifyState.file) : 'No file chosen';
+  $('verify-key').textContent = verifyState.keyFile ? baseName(verifyState.keyFile) : 'No key file chosen';
+  show('verify-clear-key', Boolean(verifyState.keyFile));
+  $('verify-hint').textContent = verifyState.plan.hint;
+  show('verify-hint', Boolean(verifyState.plan.hint));
+  $('verify-run').disabled = !(verifyState.file && verifyState.plan.canRun);
+}
+
+// Asks `fastlock inspect` what the file needs, so the page can say so before
+// anyone presses Verify. The answer is dropped when another file was chosen
+// in the meantime.
+async function planForFile(file) {
+  const reply = await window.fastlock.inspect(file);
+  if (verifyState.file === file) {
+    verifyState.inspected = reply;
+    verifyState.plan = planVerify(reply, verifyState.keyFile);
+    updateVerifyForm();
+  }
+}
+
+function replanVerify() {
+  if (verifyState.inspected) {
+    verifyState.plan = planVerify(verifyState.inspected, verifyState.keyFile);
+  }
+  updateVerifyForm();
+}
+
+const CHECK_MARKS = { passed: '✓', skipped: '–', failed: '✗' };
+
+function renderVerify(summary) {
+  $('verify-title').textContent = summary.title;
+  $('verify-title').className = `status-${summary.level}`;
+  $('verify-text').textContent = summary.text;
+  $('verify-detail').textContent = summary.detail || '';
+  show('verify-detail', Boolean(summary.detail));
+
+  const list = $('verify-checks');
+  list.replaceChildren();
+  for (const check of summary.checks) {
+    const item = document.createElement('li');
+    item.className = `check-${check.status}`;
+    const mark = document.createElement('span');
+    mark.className = 'mark';
+    mark.textContent = CHECK_MARKS[check.status];
+    const label = document.createElement('strong');
+    label.textContent = check.label;
+    const detail = document.createElement('span');
+    detail.className = 'muted';
+    detail.textContent = check.detail;
+    item.append(mark, label, detail);
+    list.append(item);
+  }
+
+  $('verify-sha').textContent = summary.sha256 ? `SHA-256 of the data: ${summary.sha256}` : '';
+  show('verify-sha', Boolean(summary.sha256));
+  show('verify-result', true);
+}
+
+$('verify-pick-file').addEventListener('click', async () => {
+  const file = await window.fastlock.pickFile();
+  if (file) {
+    verifyState.file = file;
+    verifyState.inspected = null;
+    verifyState.plan = { canRun: false, hint: 'Looking at the file…' };
+    show('verify-result', false);
+    updateVerifyForm();
+    planForFile(file);
+  }
+});
+
+$('verify-pick-key').addEventListener('click', async () => {
+  const keyFile = await window.fastlock.pickFile();
+  if (keyFile) {
+    verifyState.keyFile = keyFile;
+    replanVerify();
+  }
+});
+
+$('verify-clear-key').addEventListener('click', () => {
+  verifyState.keyFile = null;
+  replanVerify();
+});
+
+$('verify-run').addEventListener('click', async () => {
+  $('verify-run').disabled = true;
+  $('verify-run').textContent = 'Verifying…';
+  try {
+    const reply = await window.fastlock.verify({ file: verifyState.file, keyFile: verifyState.keyFile });
+    renderVerify(summarizeVerify(reply));
+  } finally {
+    $('verify-run').textContent = 'Verify';
+    updateVerifyForm();
+  }
+});

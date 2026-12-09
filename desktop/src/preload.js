@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld('fastlock', {
   pickFile: () => ipcRenderer.invoke('dialog:pick-file'),
   pathForDroppedFile: (file) => webUtils.getPathForFile(file),
   inspect: (file) => ipcRenderer.invoke('fastlock:inspect', file),
+  verify: (request) => ipcRenderer.invoke('fastlock:verify', request),
   generatePassphrase: (options) => ipcRenderer.invoke('fastlock:passphrase', options),
 });

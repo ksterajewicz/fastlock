@@ -66,6 +66,24 @@ async function inspect(file, options) {
   return run(['inspect', '--json', '--', file], options);
 }
 
+// Checks a file in memory. The app never passes a passphrase: `--no-input`
+// makes the program fail instead of waiting for a prompt that nobody could
+// answer. Files that open with a key file work when the key has no passphrase.
+async function verify({ file, keyFile } = {}, options) {
+  if (!isFilePath(file)) {
+    throw new Error('Choose a file first.');
+  }
+  if (keyFile !== undefined && keyFile !== null && !isFilePath(keyFile)) {
+    throw new Error('The key file path is not valid.');
+  }
+  const args = ['verify', '--json', '--no-input'];
+  if (keyFile) {
+    args.push('--key', keyFile);
+  }
+  args.push('--', file);
+  return run(args, { timeoutMs: 10 * 60 * 1000, ...options });
+}
+
 function validateSeparator(separator) {
   if (typeof separator !== 'string' || separator.length > MAX_SEPARATOR) {
     return false;
@@ -84,4 +102,4 @@ async function generatePassphrase({ words = 6, separator = '-' } = {}, options) 
   return run(['passphrase', '--json', '--words', String(words), `--separator=${separator}`], options);
 }
 
-module.exports = { findBinary, run, inspect, generatePassphrase, validateSeparator };
+module.exports = { findBinary, run, inspect, verify, generatePassphrase, validateSeparator };

@@ -4,11 +4,20 @@ The desktop app for fastlock, built with Electron. It is only a front end: it
 runs the `fastlock` commands and shows their JSON output. It contains no
 encryption code.
 
-**Status:** first skeleton. Two screens work, and both need no key or
-passphrase: **Inspect** (`fastlock inspect`) and **Passphrase**
-(`fastlock passphrase`). Encrypt, decrypt, verify and keys come next. Screens
-that take a passphrase wait for the decision on how the passphrase reaches the
-program (open question 9 in `AGENTS.md`).
+**Status:** early. Three screens work, and none of them takes a passphrase:
+
+- **Inspect** (`fastlock inspect`) shows what a file is.
+- **Verify** (`fastlock verify`) checks a file in memory. It first asks
+  `fastlock inspect` what the file needs, and says so before you press
+  anything. It always runs with `--no-input`, so it never waits for a prompt.
+  It works for files that open with a key file that has no passphrase. A file
+  protected by a passphrase is not checked, because the app cannot ask for
+  one yet.
+- **Passphrase** (`fastlock passphrase`) generates a passphrase.
+
+Encrypt, decrypt and keys come next. Screens that take a passphrase wait for
+the decision on how the passphrase reaches the program (open question 9 in
+`AGENTS.md`).
 
 ## Run it
 
@@ -24,7 +33,11 @@ npm start
 The app looks for `fastlock` in this order: the `FASTLOCK_BIN` environment
 variable, `target/release`, `target/debug`, then your `PATH`.
 
-Run the tests with `npm test`. They run without a window.
+Run the tests with `npm test`. They run without a window. One test makes
+real keys and checks Verify with a good key, a wrong key and a damaged file.
+It needs the official [age](https://github.com/FiloSottile/age) program:
+point `FASTLOCK_AGE` at `age`, with `age-keygen` in the same folder. Without
+it, that test is skipped.
 
 ## How it is built
 

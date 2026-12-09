@@ -13,11 +13,11 @@
     <div class="brand">fastlock</div>
     <nav>
       <button class="nav-item active" data-screen="inspect">Inspect</button>
+      <button class="nav-item" data-screen="verify">Verify</button>
       <button class="nav-item" data-screen="passphrase">Passphrase</button>
       <div class="nav-group">Coming next</div>
       <button class="nav-item" disabled>Encrypt</button>
       <button class="nav-item" disabled>Decrypt</button>
-      <button class="nav-item" disabled>Verify</button>
       <button class="nav-item" disabled>Keys</button>
     </nav>
   </aside>
@@ -38,6 +38,34 @@
         <dl id="inspect-list"></dl>
       </div>
       <p id="inspect-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section id="screen-verify" class="screen column" hidden>
+      <h1>Verify a file</h1>
+      <p class="lead">Check that a file is intact. It is decrypted in memory and nothing is written to disk.</p>
+
+      <div class="card">
+        <div class="row center">
+          <button id="verify-pick-file">Choose a file</button>
+          <span id="verify-file" class="muted">No file chosen</span>
+        </div>
+        <div class="row center spaced">
+          <button id="verify-pick-key">Choose a key file (optional)</button>
+          <span id="verify-key" class="muted">No key file chosen</span>
+          <button id="verify-clear-key" hidden>Remove</button>
+        </div>
+        <p id="verify-hint" class="hint" hidden></p>
+        <p class="note">Only a key file without a passphrase works for now. Files protected by a passphrase cannot be checked here yet.</p>
+        <button id="verify-run" class="primary" disabled>Verify</button>
+      </div>
+
+      <div id="verify-result" class="card" hidden>
+        <h2 id="verify-title"></h2>
+        <p id="verify-text"></p>
+        <p id="verify-detail" class="muted" hidden></p>
+        <ul id="verify-checks" class="checks"></ul>
+        <p class="muted" id="verify-sha" hidden></p>
+      </div>
     </section>
 
     <section id="screen-passphrase" class="screen column" hidden>
@@ -65,6 +93,7 @@
     </section>
   </main>
 
+  <script src="summary.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
