@@ -574,6 +574,9 @@ It is only a front end: the work is done by the same native core that the
 commands use. It will be packaged with `electron-builder`, and the
 installers for Windows and macOS come with it.
 
+The app lives in `desktop/`; see its README. It has three screens so far,
+Inspect, Verify and Passphrase. Each calls a command and shows its JSON output.
+
 Its look is that of a modern, calm desktop app: a sidebar, a centered
 column, soft cards and generous spacing, in cold white and blue.
 
